@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>JobScraper · Microservice</title>
+<style>
+  :root { color-scheme: light dark; --bd:#3334; --mut:#888; --acc:#2563eb; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; margin:0; padding:24px; max-width:1280px; margin:0 auto; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color: var(--mut); margin-bottom:20px; }
+  .card { border:1px solid var(--bd); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input,select,button { font:inherit; padding:8px 10px; border-radius:6px; border:1px solid var(--bd); background:transparent; color:inherit; }
+  button { cursor:pointer; background:var(--acc); color:#fff; border:0; padding:8px 14px; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.ghost { background:transparent; color:inherit; border:1px solid var(--bd); font-weight:500; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--bd); vertical-align:top; }
+  th { font-weight:600; background:#8881; position:sticky; top:0; }
+  td.url a { color:var(--acc); text-decoration:none; }
+  .pill { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:#8883; margin:1px; }
+  .pill.ok { background:#16a34a33; color:#16a34a; }
+  .pill.run { background:#f59e0b33; color:#b45309; }
+  pre.log { background:#8881; padding:12px; border-radius:6px; max-height:220px; overflow:auto; white-space:pre-wrap; margin:0; font-size:12px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; }
+  .stat { padding:10px; border:1px solid var(--bd); border-radius:8px; }
+  .stat .n { font-size:22px; font-weight:700; }
+  .stat .l { color:var(--mut); font-size:12px; }
+  .scroll { max-height:60vh; overflow:auto; border:1px solid var(--bd); border-radius:8px; }
+  .tabs { display:flex; gap:4px; margin-bottom:12px; border-bottom:1px solid var(--bd); }
+  .tab { padding:8px 14px; cursor:pointer; border-bottom:2px solid transparent; }
+  .tab.active { border-color:var(--acc); font-weight:600; }
+  .panel { display:none; } .panel.active { display:block; }
+  details { background:#8881; padding:6px 10px; border-radius:6px; margin-top:4px; font-size:12px; }
+</style>
+</head>
+<body>
+  <h1>JobScraper · Microservice</h1>
+  <div class="sub">FastAPI + MongoDB. ATS-first scrapers + Playwright fallback + keyword filtering.</div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="jobs">Jobs</div>
+    <div class="tab" data-tab="companies">Careers pages</div>
+    <div class="tab" data-tab="scrape">Scrape</div>
+    <div class="tab" data-tab="import">Import</div>
+  </div>
+
+  <!-- JOBS -->
+  <div class="panel active" id="panel-jobs">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <input id="q" type="search" placeholder="search title / description / company" style="flex:1;min-width:240px">
+        <input id="kw" type="text" placeholder="keywords e.g. python,aws" style="width:240px">
+        <select id="kwMode"><option value="all">match all</option><option value="any">match any</option></select>
+        <input id="loc" type="text" placeholder="location" style="width:140px">
+        <button id="searchBtn">Search</button>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <strong>Results</strong>
+        <span class="pill" id="jobsCount">0</span>
+      </div>
+      <div class="scroll">
+        <table id="jobsTable">
+          <thead><tr><th>Company</th><th>Title</th><th>Location</th><th>Keywords</th><th>ATS</th><th>Apply</th></tr></thead>
+          <tbody><tr><td colspan="6" style="padding:20px;text-align:center;color:#888">No results yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPANIES -->
+  <div class="panel" id="panel-companies">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <input id="cIndustry" placeholder="filter by industry">
+        <label><input id="cDiscovered" type="checkbox"> discovered only</label>
+        <button id="cRefresh" class="ghost">Refresh</button>
+      </div>
+      <div class="scroll">
+        <table id="compTable">
+          <thead><tr><th>Name</th><th>Industry</th><th>ATS</th><th>Jobs</th><th>URL</th><th>Last status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <strong>Add a careers page</strong>
+      <div class="row" style="margin-top:8px">
+        <input id="newName" placeholder="company name" style="width:200px">
+        <input id="newUrl" placeholder="https://careers.example.com" style="flex:1;min-width:240px">
+        <input id="newInd" placeholder="industry" style="width:160px">
+        <button id="addBtn">Add</button>
+      </div>
+      <details style="margin-top:10px"><summary>Discover ATS links from any URL</summary>
+        <div class="row" style="margin-top:6px">
+          <input id="discUrl" placeholder="https://example.com/jobs" style="flex:1">
+          <button id="discBtn">Discover</button>
+        </div>
+        <pre id="discOut" class="log" style="margin-top:6px"></pre>
+      </details>
+    </div>
+  </div>
+
+  <!-- SCRAPE -->
+  <div class="panel" id="panel-scrape">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <label>Limit <input id="limit" type="number" min="1" placeholder="all" style="width:90px"></label>
+        <label>Industry <input id="industry" type="text" placeholder="any" style="width:140px"></label>
+        <label>Workers <input id="workers" type="number" min="1" max="16" value="4" style="width:70px"></label>
+        <button id="runBtn">Start scrape</button>
+        <button id="refreshBtn" class="ghost">Refresh status</button>
+        <span id="status" class="pill">idle</span>
+        <span id="elapsed" class="pill"></span>
+      </div>
+      <pre class="log" id="log">(no run yet)</pre>
+    </div>
+    <div class="card">
+      <strong>Scrape a single URL</strong>
+      <div class="row" style="margin-top:8px">
+        <input id="oneUrl" placeholder="https://boards.greenhouse.io/airbnb" style="flex:1">
+        <input id="oneName" placeholder="display name (optional)" style="width:200px">
+        <button id="oneBtn">Scrape</button>
+      </div>
+      <pre id="oneOut" class="log" style="margin-top:8px"></pre>
+    </div>
+  </div>
+
+  <!-- IMPORT -->
+  <div class="panel" id="panel-import">
+    <div class="card">
+      <strong>Import careers pages from Excel/CSV</strong>
+      <div class="sub">Columns auto-detected: <code>url</code>/<code>careers</code>/<code>link</code>, optional <code>name</code>/<code>company</code>, optional <code>industry</code>. If no headers, any cell containing a URL is used.</div>
+      <div class="row">
+        <input type="file" id="importFile" accept=".xlsx,.xls,.csv">
+        <button id="importBtn">Upload</button>
+      </div>
+      <pre id="importOut" class="log" style="margin-top:8px"></pre>
+    </div>
+    <div class="card">
+      <strong>Maintenance</strong>
+      <div class="row" style="margin-top:8px">
+        <button id="cleanBtn" class="ghost">Run cleanup now</button>
+        <span class="sub" style="margin-left:8px">(MongoDB TTL also runs automatically every minute)</span>
+      </div>
+      <pre id="cleanOut" class="log" style="margin-top:8px"></pre>
+    </div>
+  </div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const j = (u,o)=>fetch(u,o).then(r=>r.json());
+
+// tabs
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('panel-'+t.dataset.tab).classList.add('active');
+});
+
+// ---- jobs ----
+async function searchJobs() {
+  const params = new URLSearchParams();
+  if ($('#q').value) params.set('q', $('#q').value);
+  if ($('#kw').value) {
+    const m = $('#kwMode').value;
+    params.set(m==='all' ? 'keywords' : 'any_keyword', $('#kw').value);
+  }
+  if ($('#loc').value) params.set('location', $('#loc').value);
+  params.set('limit','200');
+  const data = await j('/api/jobs?'+params);
+  $('#jobsCount').textContent = data.total + ' total · showing ' + data.count;
+  const tb = $('#jobsTable tbody');
+  if (!data.jobs.length) { tb.innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center;color:#888">No matches.</td></tr>'; return; }
+  tb.innerHTML = data.jobs.map(jb => `
+    <tr>
+      <td>${esc(jb.company)}</td>
+      <td>${esc(jb.title)}</td>
+      <td>${esc(jb.location||'')}</td>
+      <td>${(jb.keywords||[]).slice(0,8).map(k=>`<span class="pill">${esc(k)}</span>`).join('')}</td>
+      <td><span class="pill">${esc(jb.source_ats||'-')}</span></td>
+      <td class="url"><a href="${esc(jb.apply_url)}" target="_blank" rel="noopener">Apply →</a></td>
+    </tr>`).join('');
+}
+async function loadStats() {
+  const s = await j('/api/scrape/stats');
+  $('#stats').innerHTML =
+    `<div class="stat"><div class="n">${s.jobs}</div><div class="l">Total jobs</div></div>
+     <div class="stat"><div class="n">${s.companies}</div><div class="l">Careers pages</div></div>
+     <div class="stat"><div class="n">${s.companies_with_jobs}</div><div class="l">With jobs</div></div>
+     <div class="stat"><div class="n">${s.runs}</div><div class="l">Scrape runs</div></div>`;
+}
+$('#searchBtn').onclick = searchJobs;
+$('#q').addEventListener('keydown', e => { if (e.key==='Enter') searchJobs(); });
+$('#kw').addEventListener('keydown', e => { if (e.key==='Enter') searchJobs(); });
+
+// ---- companies ----
+async function loadCompanies() {
+  const p = new URLSearchParams();
+  if ($('#cIndustry').value) p.set('industry', $('#cIndustry').value);
+  if ($('#cDiscovered').checked) p.set('discovered', 'true');
+  const d = await j('/api/companies?'+p);
+  $('#compTable tbody').innerHTML = d.companies.map(c => `
+    <tr>
+      <td>${esc(c.name)} ${c.discovered ? '<span class="pill">discovered</span>' : ''}</td>
+      <td>${esc(c.industry||'-')}</td>
+      <td><span class="pill">${esc(c.ats||'?')}</span></td>
+      <td>${c.jobs||0}</td>
+      <td class="url"><a href="${esc(c.url)}" target="_blank">${esc(c.url)}</a></td>
+      <td>${esc(c.last_status||'-').slice(0,60)}</td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;padding:20px;color:#888">No companies.</td></tr>';
+}
+$('#cRefresh').onclick = loadCompanies;
+$('#addBtn').onclick = async () => {
+  const r = await j('/api/companies', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({name: $('#newName').value, url: $('#newUrl').value, industry: $('#newInd').value||null})});
+  alert(JSON.stringify(r)); loadCompanies();
+};
+$('#discBtn').onclick = async () => {
+  $('#discOut').textContent = 'discovering…';
+  const r = await j('/api/companies/discover?url='+encodeURIComponent($('#discUrl').value), {method:'POST'});
+  $('#discOut').textContent = JSON.stringify(r, null, 2);
+  loadCompanies();
+};
+
+// ---- scrape ----
+async function pollStatus() {
+  const s = await j('/api/scrape/status');
+  $('#status').textContent = s.message;
+  $('#status').className = 'pill ' + (s.running ? 'run' : 'ok');
+  $('#runBtn').disabled = s.running;
+  $('#log').textContent = (s.log||[]).join('\n') || '(no run yet)';
+  if (s.started_at) {
+    const end = s.finished_at || Math.floor(Date.now()/1000);
+    $('#elapsed').textContent = (end - s.started_at) + 's';
+  } else $('#elapsed').textContent = '';
+}
+$('#runBtn').onclick = async () => {
+  await fetch('/api/scrape', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({
+      limit: parseInt($('#limit').value)||null,
+      industry: $('#industry').value||null,
+      workers: parseInt($('#workers').value)||4,
+    })});
+  pollStatus();
+};
+$('#refreshBtn').onclick = () => { pollStatus(); loadStats(); };
+$('#oneBtn').onclick = async () => {
+  $('#oneOut').textContent = 'scraping…';
+  const r = await j('/api/scrape/url', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({url: $('#oneUrl').value, name: $('#oneName').value||null})});
+  $('#oneOut').textContent = JSON.stringify(r, null, 2);
+  loadStats();
+};
+
+// ---- import ----
+$('#importBtn').onclick = async () => {
+  const f = $('#importFile').files[0];
+  if (!f) { alert('Pick a file first'); return; }
+  $('#importOut').textContent = 'uploading…';
+  const fd = new FormData(); fd.append('file', f);
+  const r = await fetch('/api/import/careers', {method:'POST', body:fd}).then(r=>r.json());
+  $('#importOut').textContent = JSON.stringify(r, null, 2);
+  loadCompanies(); loadStats();
+};
+$('#cleanBtn').onclick = async () => {
+  const r = await fetch('/api/admin/cleanup', {method:'POST'}).then(r=>r.json());
+  $('#cleanOut').textContent = JSON.stringify(r, null, 2);
+  loadStats();
+};
+
+// init
+searchJobs(); loadStats(); loadCompanies(); pollStatus();
+setInterval(pollStatus, 4000);
+</script>
+</body></html>
